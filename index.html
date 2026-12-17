@@ -34,13 +34,18 @@
     let tried = true;
     try { tried = sessionStorage.getItem("isolated") === "1"; } catch {}
     if (!tried) {
-      try {
-        await navigator.serviceWorker.register("sw.js");
-        await navigator.serviceWorker.ready;
-        sessionStorage.setItem("isolated", "1");
-        location.reload();
-        return;
-      } catch (e) { console.warn("Squidge will be silent:", e); }
+      for (let go = 1; go <= 3; go++) {
+        try {
+          await navigator.serviceWorker.register("sw.js");
+          await navigator.serviceWorker.ready;
+          sessionStorage.setItem("isolated", "1");
+          location.reload();
+          return;
+        } catch (e) {
+          console.warn("Squidge has no sound yet, try " + go + " of 3:", e);
+          if (go < 3) await new Promise((r) => setTimeout(r, go * 700));
+        }
+      }
     }
   }
 
