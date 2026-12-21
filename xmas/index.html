@@ -60,7 +60,8 @@
   // full sharpness is wasted on the densest phones, and costs them frames
   const fit = () => toy.resizeDrawingSurfaceToCanvas(Math.min(window.devicePixelRatio || 1, 2));
   const toy = new Rive({
-    src: "squidge-xmas.riv",
+    // the tag makes a fresh page fetch the matching toy, never a cached one
+    src: "squidge-xmas.riv?v=3",
     canvas,
     // phones get the compact layout; it turns with the phone
     artboard: phone ? "Squidge Mobile" : "Squidge",
@@ -86,7 +87,7 @@
   // three numbers: tiltX (tipped right, -1..1), tiltY (top tipped away from
   // you, -1..1, against how the phone has been held lately) and shake (the
   // strength of each shake, which the toy clears when it has used it).
-  // iPhones only allow this after a tap, so it starts on the first touch.
+  // Most phones allow it straight away; iPhones ask, and only after a tap.
   let held = null, last = 0, motionOn = false;
   const prop = (name) => toy.viewModelInstance && toy.viewModelInstance.number(name);
   const turned = () => (screen.orientation ? screen.orientation.angle : window.orientation || 0);
@@ -115,23 +116,29 @@
     const sh = prop("shake");
     if (sh) sh.value = Math.min((m - 13) / 22 + 0.25, 1);
   };
-  const startMotion = async () => {
+  // Ask at once: most phones say yes without a tap. iPhones refuse until
+  // there has been one, so then it asks again on the first touch.
+  const listen = () => {
     if (motionOn) return;
     motionOn = true;
-    try {
-      // both asked at once, while the tap still counts
-      const asks = [];
-      if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) asks.push(DeviceOrientationEvent.requestPermission());
-      if (window.DeviceMotionEvent && DeviceMotionEvent.requestPermission) asks.push(DeviceMotionEvent.requestPermission());
-      if ((await Promise.all(asks)).some((r) => r !== "granted")) return;
-    } catch (err) { console.warn("Squidge cannot feel the phone move:", err); return; }
     window.addEventListener("deviceorientation", onTilt);
     window.addEventListener("devicemotion", onShake);
   };
-  if (phone) {
-    window.addEventListener("touchend", startMotion, { once: true });
-    window.addEventListener("click", startMotion, { once: true });
-  }
+  const ask = async (tapped) => {
+    if (motionOn) return;
+    const asks = [];
+    if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) asks.push(DeviceOrientationEvent.requestPermission());
+    if (window.DeviceMotionEvent && DeviceMotionEvent.requestPermission) asks.push(DeviceMotionEvent.requestPermission());
+    try {
+      // both asked at once, while a tap still counts
+      if ((await Promise.all(asks)).every((r) => r === "granted")) return listen();
+    } catch (err) {}
+    if (tapped) return console.warn("Squidge was not allowed to feel the phone move");
+    const onTap = () => { window.removeEventListener("touchend", onTap); window.removeEventListener("click", onTap); ask(true); };
+    window.addEventListener("touchend", onTap);
+    window.addEventListener("click", onTap);
+  };
+  if (phone) ask(false);
 })();
 </script>
 </body>
